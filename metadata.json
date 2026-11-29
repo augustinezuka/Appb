@@ -1,0 +1,6 @@
+{
+  "name": "ForgeAPK",
+  "description": "Connect GitHub repositories, trigger automated Debug APK builds with GitHub Actions, monitor build logs, and download or install APKs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

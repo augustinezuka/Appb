@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">ForgeAPK</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_repositories">Repositories</string>
+    <string name="nav_history">Build History</string>
+    <string name="nav_settings">Settings</string>
+    <string name="notification_channel_name">Build Status</string>
+    <string name="notification_channel_desc">Notifications when GitHub Actions Debug APK builds finish or fail</string>
+    <string name="action_build_apk">Build Debug APK</string>
+    <string name="action_add_repository">Add Repository</string>
+    <string name="action_connect_github">Connect GitHub</string>
+    <string name="action_install_apk">Install APK</string>
+    <string name="action_download_apk">Download APK</string>
+    <string name="action_retry_build">Retry Build</string>
+    <string name="action_view_logs">View Logs</string>
+    <string name="action_open_github">Open on GitHub</string>
+</resources>
