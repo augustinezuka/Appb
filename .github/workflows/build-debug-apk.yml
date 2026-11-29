@@ -26,23 +26,52 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "::error::Android SDK directory not found at $SDK_ROOT"
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+          SDKMANAGER=""
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+          fi
+
+          if [ -n "$SDKMANAGER" ]; then
+            echo "Using sdkmanager: $SDKMANAGER"
+            printf 'y\n%.0s' {1..200} | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+            if [ ! -d "$SDK_ROOT/platform-tools" ]; then
+              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools"
+            fi
+          elif [ ! -d "$SDK_ROOT/licenses" ]; then
+            echo "::error::sdkmanager not found and Android SDK licenses are missing."
+            exit 1
+          fi
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Verify and prepare Gradle wrapper
+        shell: bash
         run: |
           if [ ! -f "./gradlew" ]; then
             echo "::error::Gradle wrapper (./gradlew) not found at repository root."
             exit 1
           fi
+          sed -i 's/\r$//' ./gradlew
           chmod +x ./gradlew
 
       - name: Build Debug APK
