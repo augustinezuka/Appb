@@ -153,6 +153,32 @@ jobs:
           sed -i 's/\r${'$'}//' ./gradlew
           chmod +x ./gradlew
 
+      - name: Prepare debug keystore
+        working-directory: ${'$'}{{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' b64_file; do
+            target_keystore="${'$'}{b64_file%.base64}"
+            if [ ! -f "${'$'}target_keystore" ]; then
+              echo "Decoding keystore from ${'$'}b64_file to ${'$'}target_keystore"
+              tr -d '\r\n ' < "${'$'}b64_file" | base64 -d > "${'$'}target_keystore"
+            fi
+          done < <(find . -maxdepth 3 -type f -name "*.keystore.base64" -print0)
+
+          if [ ! -f "./debug.keystore" ] && grep -rnq "debug\.keystore" . --include="*.gradle*" 2>/dev/null; then
+            echo "Generating fallback Android debug.keystore for debug signing..."
+            keytool -genkeypair -noprompt \
+              -keystore ./debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
       - name: Build Debug APK
         working-directory: ${'$'}{{ env.PROJECT_DIR }}
         run: ./gradlew assembleDebug --no-daemon --stacktrace

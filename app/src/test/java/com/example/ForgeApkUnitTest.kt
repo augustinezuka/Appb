@@ -66,6 +66,8 @@ class ForgeApkUnitTest {
         assertFalse(autoYaml.contains("android-actions/setup-android@v3"))
         assertTrue(autoYaml.contains("PROJECT_DIR"))
         assertTrue(autoYaml.contains("gradle-wrapper.jar"))
+        assertTrue(autoYaml.contains("keystore.base64"))
+        assertTrue(autoYaml.contains("debug.keystore"))
         assertTrue(autoYaml.contains("./gradlew assembleDebug"))
         assertTrue(autoYaml.contains("actions/upload-artifact@v4"))
         assertTrue(autoYaml.contains("if-no-files-found: error"))
