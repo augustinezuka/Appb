@@ -67,14 +67,74 @@ jobs:
       - name: Verify and prepare Gradle wrapper
         shell: bash
         run: |
-          if [ ! -f "./gradlew" ]; then
-            echo "::error::Gradle wrapper (./gradlew) not found at repository root."
-            exit 1
+          set -euo pipefail
+          PROJECT_DIR=""
+          GRADLEW_PATH=""
+
+          if [ -f "./gradlew" ]; then
+            GRADLEW_PATH="./gradlew"
+          else
+            GRADLEW_PATH="$(find . -maxdepth 4 -type f -name "gradlew" ! -path "*/.git/*" | awk -F/ '{print NF, $0}' | sort -n | head -n 1 | cut -d' ' -f2- || true)"
           fi
+
+          if [ -n "$GRADLEW_PATH" ]; then
+            PROJECT_DIR="$(cd "$(dirname "$GRADLEW_PATH")" && pwd)"
+            echo "Found Gradle wrapper at: $GRADLEW_PATH"
+          else
+            BUILD_MARKER="$(find . -maxdepth 4 -type f \( -name "settings.gradle.kts" -o -name "settings.gradle" -o -name "build.gradle.kts" -o -name "build.gradle" \) ! -path "*/.git/*" ! -path "*/buildSrc/*" | awk -F/ '{print NF, $0}' | sort -n | head -n 1 | cut -d' ' -f2- || true)"
+            if [ -z "$BUILD_MARKER" ]; then
+              echo "::error::No Gradle wrapper (gradlew) or Gradle project files (settings.gradle / build.gradle) found in repository."
+              exit 1
+            fi
+            PROJECT_DIR="$(cd "$(dirname "$BUILD_MARKER")" && pwd)"
+            echo "::notice::Gradle wrapper (./gradlew) was not found; bootstrapping wrapper in $PROJECT_DIR"
+          fi
+
+          cd "$PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          if [ ! -f "./gradlew" ] || [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            DIST_URL=""
+            TARGET_VER=""
+            if [ -f "gradle/wrapper/gradle-wrapper.properties" ]; then
+              DIST_URL="$(grep -E '^distributionUrl=' gradle/wrapper/gradle-wrapper.properties | head -n 1 | cut -d= -f2- | sed 's/\\:/:/g; s/\r$//' || true)"
+              TARGET_VER="$(echo "$DIST_URL" | grep -oE 'gradle-[0-9]+(\.[0-9]+)*' | head -n 1 | sed 's/^gradle-//' || true)"
+            fi
+            TARGET_VER="${TARGET_VER:-8.13}"
+            DIST_URL="${DIST_URL:-https://services.gradle.org/distributions/gradle-${TARGET_VER}-bin.zip}"
+            echo "Bootstrapping Gradle wrapper (version $TARGET_VER)..."
+
+            TMP_WRAPPER_DIR="$(mktemp -d)"
+            TMP_DIST_DIR="$(mktemp -d)"
+            if curl -fsSL "$DIST_URL" -o "$TMP_DIST_DIR/gradle.zip" && unzip -q "$TMP_DIST_DIR/gradle.zip" -d "$TMP_DIST_DIR"; then
+              GRADLE_BIN="$(find "$TMP_DIST_DIR" -maxdepth 3 -type f -name gradle | head -n 1)"
+              (cd "$TMP_WRAPPER_DIR" && "$GRADLE_BIN" wrapper --gradle-version "$TARGET_VER" --no-daemon)
+            elif command -v gradle >/dev/null 2>&1; then
+              (cd "$TMP_WRAPPER_DIR" && gradle wrapper --gradle-version "$TARGET_VER" --no-daemon)
+            else
+              echo "::error::Unable to bootstrap Gradle wrapper for version $TARGET_VER."
+              rm -rf "$TMP_WRAPPER_DIR" "$TMP_DIST_DIR"
+              exit 1
+            fi
+
+            mkdir -p gradle/wrapper
+            if [ ! -f "./gradlew" ]; then
+              cp "$TMP_WRAPPER_DIR/gradlew" ./gradlew
+            fi
+            if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+              cp "$TMP_WRAPPER_DIR/gradle/wrapper/gradle-wrapper.jar" gradle/wrapper/gradle-wrapper.jar
+            fi
+            if [ ! -f "gradle/wrapper/gradle-wrapper.properties" ]; then
+              cp "$TMP_WRAPPER_DIR/gradle/wrapper/gradle-wrapper.properties" gradle/wrapper/gradle-wrapper.properties
+            fi
+            rm -rf "$TMP_WRAPPER_DIR" "$TMP_DIST_DIR"
+          fi
+
           sed -i 's/\r$//' ./gradlew
           chmod +x ./gradlew
 
       - name: Build Debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Locate generated Debug APKs
